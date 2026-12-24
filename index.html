@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CashPulse AI — 13-Week Enterprise Cash-Flow & Working Capital Copilot</title>
+  <meta name="description" content="Interactive 13-week SME cash-flow forecasting, working capital optimization, and liquidity stress-testing copilot." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark">CP</div>
+      <div>
+        <h1>CashPulse AI</h1>
+        <p class="subtitle">13-Week Enterprise Cash-Flow &amp; Working Capital Copilot</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <select id="presetSelect" aria-label="Company preset">
+        <option value="saas">Preset: B2B SaaS Scale-up (€1.8M ARR)</option>
+        <option value="ecom">Preset: Cross-Border E-Commerce SME</option>
+        <option value="mfg">Preset: European Manufacturing Exporter</option>
+      </select>
+      <label class="btn btn-secondary" for="csvInput">Import CSV</label>
+      <input type="file" id="csvInput" accept=".csv" hidden />
+      <button id="downloadCsvBtn" class="btn btn-secondary">Export Forecast CSV</button>
+      <button id="printBriefBtn" class="btn btn-primary">Export CFO Brief (PDF)</button>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- KPI Strip -->
+    <section class="kpi-grid" aria-label="Key Financial Metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Week 13 Ending Cash (Base)</span>
+        <strong id="kpiEndCash" class="kpi-value">—</strong>
+        <span id="kpiEndCashDelta" class="kpi-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Minimum Cash Point (Downside)</span>
+        <strong id="kpiMinCash" class="kpi-value">—</strong>
+        <span id="kpiMinCashWeek" class="kpi-sub">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Cash Runway &amp; Risk Status</span>
+        <strong id="kpiRunway" class="kpi-value">—</strong>
+        <span id="kpiRiskBadge" class="badge">—</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Cash Conversion Cycle (CCC)</span>
+        <strong id="kpiCCC" class="kpi-value">—</strong>
+        <span id="kpiWcUnlock" class="kpi-sub">—</span>
+      </article>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <section class="workspace">
+      <!-- Left: Controls -->
+      <aside class="panel controls-panel">
+        <div class="panel-header">
+          <h2>Financial Assumptions</h2>
+          <button id="resetBtn" class="btn-link">Reset Preset</button>
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="startCash">Starting Cash Balance</label>
+            <span id="startCashVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="startCash" min="50000" max="1000000" step="10000" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="weeklyRev">Weekly Base Revenue</label>
+            <span id="weeklyRevVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="weeklyRev" min="10000" max="250000" step="2500" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="revGrowth">Weekly Revenue Growth</label>
+            <span id="revGrowthVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="revGrowth" min="-3" max="6" step="0.25" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="grossMargin">Gross Margin</label>
+            <span id="grossMarginVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="grossMargin" min="20" max="90" step="1" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="weeklyOpex">Weekly Fixed OpEx (Payroll, Rent, SaaS)</label>
+            <span id="weeklyOpexVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="weeklyOpex" min="10000" max="200000" step="2500" />
+        </div>
+
+        <hr class="divider" />
+        <h3 class="section-mini">Working Capital &amp; FX Stress</h3>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="dso">DSO (Customer Collection Days)</label>
+            <span id="dsoVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="dso" min="0" max="90" step="1" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="dpo">DPO (Supplier Payment Days)</label>
+            <span id="dpoVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="dpo" min="0" max="90" step="1" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="fxShock">EUR/USD FX Shock (on 40% USD Inflows)</label>
+            <span id="fxShockVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="fxShock" min="-15" max="15" step="0.5" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-row">
+            <label for="minBuffer">Minimum Liquidity Buffer</label>
+            <span id="minBufferVal" class="val-pill"></span>
+          </div>
+          <input type="range" id="minBuffer" min="20000" max="300000" step="5000" />
+        </div>
+      </aside>
+
+      <!-- Right: Chart + AI Playbook -->
+      <div class="right-col">
+        <section class="panel chart-panel">
+          <div class="panel-header">
+            <div>
+              <h2>13-Week Liquidity Forecast (Base vs. Upside vs. Downside)</h2>
+              <p class="panel-sub">Hover any week to inspect exact cash inflows, outflows, and buffer headroom</p>
+            </div>
+            <div class="legend">
+              <span class="leg-item"><i class="dot dot-up"></i>Upside (+12% Rev)</span>
+              <span class="leg-item"><i class="dot dot-base"></i>Base Case</span>
+              <span class="leg-item"><i class="dot dot-down"></i>Downside (-18% Rev, +10d DSO)</span>
+              <span class="leg-item"><i class="dot dot-buf"></i>Safety Buffer</span>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <svg id="cashChart" viewBox="0 0 820 300" role="img" aria-label="13-week cash flow forecast chart"></svg>
+            <div id="chartTooltip" class="tooltip" hidden></div>
+          </div>
+        </section>
+
+        <section class="panel playbook-panel">
+          <div class="panel-header">
+            <div>
+              <h2>AI CFO Action Playbook</h2>
+              <p class="panel-sub">Automated working-capital diagnostics with quantified 13-week liquidity impact</p>
+            </div>
+            <button id="applyOptimalBtn" class="btn btn-accent">Simulate Optimal Playbook</button>
+          </div>
+          <div id="playbookList" class="playbook-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- 13-Week Ledger Table -->
+    <section class="panel table-panel">
+      <div class="panel-header">
+        <div>
+          <h2>13-Week Direct Cash-Flow Schedule (Base Case)</h2>
+          <p class="panel-sub">Exact weekly cash collections (lagged by DSO), supplier disbursements (lagged by DPO), and closing cash</p>
+        </div>
+        <button id="downloadTemplateBtn" class="btn-link">Download Sample CSV Template</button>
+      </div>
+      <div class="table-scroll">
+        <table id="ledgerTable">
+          <thead>
+            <tr>
+              <th>Week</th>
+              <th>Booked Revenue</th>
+              <th>Cash Inflows (DSO-Adj)</th>
+              <th>COGS Cash Out (DPO-Adj)</th>
+              <th>Fixed OpEx</th>
+              <th>Net Cash Flow</th>
+              <th>Ending Cash (Base)</th>
+              <th>Ending Cash (Downside)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>CashPulse AI · Built for <strong>Dev Winter of Creativity 2026</strong> (Enterprise &amp; Productivity Track) · 100% client-side financial modeling engine</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
