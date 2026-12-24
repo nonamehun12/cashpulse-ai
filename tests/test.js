@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { PRESETS, FIELDS, fmtEUR, runScenario, computeBreakEven, parseCsvAssumptions, buildForecastCsv } = require("../app.js");
+const { PRESETS, FIELDS, fmtEUR, fmtAxisEUR, niceAxis, runScenario, computeBreakEven, parseCsvAssumptions, buildForecastCsv } = require("../app.js");
 
 let passed = 0;
 function test(name, fn) {
@@ -104,6 +104,37 @@ test("CSV sample template round-trips cleanly through parseCsvAssumptions", () =
   assert.equal(parsed.weeklyRev, 52000);
   assert.equal(parsed.fxShock, -3.5);
   assert.equal(parsed.minBuffer, 110000);
+});
+
+test("strict weekly monotonicity: Upside >= Base >= Downside for ALL 13 weeks across ALL presets", () => {
+  for (const [key, preset] of Object.entries(PRESETS)) {
+    const up = runScenario(preset, 1.12, -5);
+    const base = runScenario(preset, 1.0, 0);
+    const down = runScenario(preset, 0.82, 10);
+    for (let w = 0; w < 13; w++) {
+      assert.ok(
+        up[w].endingCash >= base[w].endingCash - 0.01 && base[w].endingCash >= down[w].endingCash - 0.01,
+        `${key} W${w + 1} violated monotonicity: up=${up[w].endingCash}, base=${base[w].endingCash}, down=${down[w].endingCash}`
+      );
+    }
+  }
+});
+
+test("waterfall bridge reconciles W0 + sum(components) === W13 ending cash to the exact euro", () => {
+  for (const [key, preset] of Object.entries(PRESETS)) {
+    const base = runScenario(preset);
+    const recon =
+      preset.startCash +
+      base.reduce((s, r) => s + r.cashInUnhedged + r.fxImpact - r.cogsOut - r.opexOut + r.oneTime, 0);
+    assert.ok(Math.abs(recon - base[12].endingCash) < 0.01, `${key} waterfall mismatch: ${recon} vs ${base[12].endingCash}`);
+  }
+});
+
+test("niceAxis generates clean rounded ascending ticks covering [min, max]", () => {
+  const ax = niceAxis(0, 2222733, 4);
+  assert.ok(ax.min <= 0 && ax.max >= 2222733);
+  assert.ok(ax.step % 100000 === 0, `Expected clean step, got ${ax.step}`);
+  assert.equal(fmtAxisEUR(1500000), "€1.50M");
 });
 
 console.log(`\nAll ${passed} CashPulse tests passed!`);

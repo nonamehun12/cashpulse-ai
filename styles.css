@@ -181,7 +181,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
   background: var(--panel-alt); border: 1px solid var(--border);
   border-radius: 8px; padding: 6px 9px; font-size: 11.5px;
 }
-.ev-rm { background: none; border: none; color: var(--muted); cursor: pointer; font-weight: 700; font-size: 13px; }
+.ev-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-right { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+.ev-rm { background: none; border: none; color: var(--muted); cursor: pointer; font-weight: 700; font-size: 14px; line-height: 1; padding: 0 2px; }
 .ev-rm:hover { color: var(--red); }
 
 .right-col { display: flex; flex-direction: column; gap: 18px; }

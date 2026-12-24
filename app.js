@@ -35,6 +35,28 @@ let lastForecast = null;
 let nextEventId = 100;
 
 const fmtEUR = (n) => `${n < 0 ? "-" : ""}€${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+const fmtAxisEUR = (n) => {
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1_000_000) return `${sign}€${(abs / 1_000_000).toFixed(abs % 1_000_000 === 0 ? 1 : 2)}M`;
+  if (abs >= 10_000) return `${sign}€${Math.round(abs / 1000)}k`;
+  return `${sign}€${Math.round(abs).toLocaleString("en-US")}`;
+};
+
+function niceAxis(rawMin, rawMax, ticks = 4) {
+  const span = Math.max(1000, rawMax - rawMin);
+  const roughStep = span / ticks;
+  const pow10 = Math.pow(10, Math.floor(Math.log10(roughStep)));
+  const frac = roughStep / pow10;
+  const niceFrac = frac <= 1 ? 1 : frac <= 2 ? 2 : frac <= 2.5 ? 2.5 : frac <= 5 ? 5 : 10;
+  const step = niceFrac * pow10;
+  const min = Math.floor(rawMin / step) * step;
+  const max = Math.ceil(rawMax / step) * step;
+  const values = [];
+  for (let v = min; v <= max + step * 0.01; v += step) values.push(Math.round(v));
+  return { min, max, step, values };
+}
+
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 function syncControls() {
@@ -66,8 +88,8 @@ function renderEventList() {
     .map(
       (ev) => `
       <li class="event-item">
-        <span><strong>W${ev.week}</strong> · ${ev.label}</span>
-        <span>
+        <span class="ev-meta" title="W${ev.week} · ${ev.label}"><strong>W${ev.week}</strong> · ${ev.label}</span>
+        <span class="ev-right">
           <strong class="${ev.amount >= 0 ? "pos" : "neg"}">${ev.amount >= 0 ? "+" : ""}${fmtEUR(ev.amount)}</strong>
           <button class="ev-rm" data-id="${ev.id}" title="Remove event">×</button>
         </span>
@@ -86,29 +108,37 @@ function renderEventList() {
 
 function runScenario(params, revMult = 1.0, extraDso = 0) {
   const weeks = 13;
-  const dsoWeeks = Math.max(0, (params.dso + extraDso) / 7);
+  const baseDsoWeeks = Math.max(0, params.dso / 7);
   const dpoWeeks = Math.max(0, params.dpo / 7);
   const cogsRatio = 1 - params.grossMargin / 100;
   const fxFactor = 1 + 0.4 * (params.fxShock / 100);
 
+  // Historical AR/AP pipeline scales consistently with scenario demand shock,
+  // while DSO slippage (extraDso > 0) genuinely defers collections during the quarter.
   const pad = 16;
   const revSeries = [];
   const cogsSeries = [];
   for (let i = -pad; i < weeks; i++) {
-    const r = i < 0 ? params.weeklyRev : params.weeklyRev * Math.pow(1 + params.revGrowth / 100, i) * revMult;
+    const r = i < 0
+      ? params.weeklyRev * Math.min(1, revMult)
+      : params.weeklyRev * Math.pow(1 + params.revGrowth / 100, i) * revMult;
     revSeries.push(r);
     cogsSeries.push(r * cogsRatio);
   }
+
+  // Spread DSO shift working-capital shock across Weeks 1..6 (when receivables stretch or compress)
+  const dsoWeeklyWcDelta = -(extraDso / 7) * (params.weeklyRev * revMult) / 6;
 
   const rows = [];
   let cash = params.startCash;
   for (let w = 0; w < weeks; w++) {
     const idx = pad + w;
-    const revLagIdx = Math.max(0, Math.round(idx - dsoWeeks));
+    const revLagIdx = Math.max(0, Math.round(idx - baseDsoWeeks));
     const cogsLagIdx = Math.max(0, Math.round(idx - dpoWeeks));
 
     const bookedRev = revSeries[idx];
-    const cashInUnhedged = revSeries[revLagIdx];
+    const wcShift = w < 6 ? dsoWeeklyWcDelta : 0;
+    const cashInUnhedged = Math.max(0, revSeries[revLagIdx] + wcShift);
     const cashIn = cashInUnhedged * fxFactor;
     const fxImpact = cashIn - cashInUnhedged;
     const cogsOut = cogsSeries[cogsLagIdx];
@@ -255,8 +285,9 @@ function renderForecastChart(base, upside, downside) {
     ...upside.map((r) => r.endingCash),
     ...downside.map((r) => r.endingCash),
   ];
-  const minVal = Math.min(...allVals, 0);
-  const maxVal = Math.max(...allVals) * 1.07;
+  const axis = niceAxis(Math.min(...allVals, 0), Math.max(...allVals) * 1.05, 4);
+  const minVal = axis.min;
+  const maxVal = axis.max;
   const range = Math.max(1, maxVal - minVal);
 
   const xOf = (i) => padL + (i / 13) * plotW;
@@ -274,11 +305,10 @@ function renderForecastChart(base, upside, downside) {
   const amberColor = cssVar("--amber") || "#d97706";
 
   let gridHtml = "";
-  for (let g = 0; g <= 4; g++) {
-    const v = minVal + (range * g) / 4;
+  for (const v of axis.values) {
     const y = yOf(v);
     gridHtml += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridStroke}" stroke-dasharray="3,4"/>`;
-    gridHtml += `<text x="${padL - 9}" y="${y + 4}" text-anchor="end" fill="${mutedColor}" font-size="11">${fmtEUR(v)}</text>`;
+    gridHtml += `<text x="${padL - 9}" y="${y + 4}" text-anchor="end" fill="${mutedColor}" font-size="11">${fmtAxisEUR(v)}</text>`;
   }
 
   let xLabels = "";
@@ -367,8 +397,8 @@ function renderForecastChart(base, upside, downside) {
 
 function renderWaterfallChart(base) {
   const svg = document.getElementById("waterfallChart");
-  const W = 840, H = 300;
-  const padL = 74, padR = 24, padT = 24, padB = 42;
+  const W = 840, H = 310;
+  const padL = 70, padR = 24, padT = 28, padB = 42;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
@@ -380,13 +410,13 @@ function renderWaterfallChart(base) {
   const endCash = base[12].endingCash;
 
   const steps = [
-    { label: "W0 Open", val: state.startCash, type: "total" },
-    { label: "AR Inflows", val: totIn, type: "delta" },
-    { label: "FX Impact", val: totFx, type: "delta" },
-    { label: "COGS (AP)", val: totCogs, type: "delta" },
-    { label: "Fixed OpEx", val: totOpex, type: "delta" },
-    { label: "One-Time", val: totEv, type: "delta" },
-    { label: "W13 Close", val: endCash, type: "total" },
+    { label: "W0 Open", detail: "Opening cash balance at Week 0", val: state.startCash, type: "total" },
+    { label: "AR Inflows", detail: "13-week unhedged customer receipts (DSO-lagged)", val: totIn, type: "delta" },
+    { label: "FX Impact", detail: `EUR/USD shock (${state.fxShock.toFixed(1)}%) on 40% USD inflows`, val: totFx, type: "delta" },
+    { label: "COGS (AP)", detail: "13-week supplier disbursements (DPO-lagged)", val: totCogs, type: "delta" },
+    { label: "Fixed OpEx", detail: "13 weeks of payroll, rent, and fixed operating costs", val: totOpex, type: "delta" },
+    { label: "One-Time", detail: "Net sum of scheduled one-time cash events", val: totEv, type: "delta" },
+    { label: "W13 Close", detail: "Projected closing cash balance at Week 13", val: endCash, type: "total" },
   ];
 
   let running = 0;
@@ -401,8 +431,9 @@ function renderWaterfallChart(base) {
   });
 
   const vals = bars.flatMap((b) => [b.start, b.end, 0]);
-  const minV = Math.min(...vals) * 1.05;
-  const maxV = Math.max(...vals) * 1.12;
+  const axis = niceAxis(Math.min(...vals), Math.max(...vals) * 1.06, 4);
+  const minV = axis.min;
+  const maxV = axis.max;
   const range = Math.max(1, maxV - minV);
   const yOf = (v) => padT + plotH - ((v - minV) / range) * plotH;
 
@@ -413,11 +444,10 @@ function renderWaterfallChart(base) {
   const redColor = cssVar("--red") || "#dc2626";
 
   let html = "";
-  for (let g = 0; g <= 4; g++) {
-    const v = minV + (range * g) / 4;
+  for (const v of axis.values) {
     const y = yOf(v);
     html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${gridStroke}" stroke-dasharray="3,4"/>`;
-    html += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="${mutedColor}" font-size="11">${fmtEUR(v)}</text>`;
+    html += `<text x="${padL - 9}" y="${y + 4}" text-anchor="end" fill="${mutedColor}" font-size="11">${fmtAxisEUR(v)}</text>`;
   }
 
   const slotW = plotW / bars.length;
@@ -425,9 +455,10 @@ function renderWaterfallChart(base) {
 
   bars.forEach((b, i) => {
     const cx = padL + slotW * i + slotW / 2;
-    const yTop = yOf(Math.max(b.start, b.end));
-    const yBot = yOf(Math.min(b.start, b.end));
-    const h = Math.max(3, yBot - yTop);
+    const rawTop = yOf(Math.max(b.start, b.end));
+    const rawBot = yOf(Math.min(b.start, b.end));
+    const h = Math.max(6, rawBot - rawTop);
+    const yTop = rawBot - rawTop < 6 ? rawTop - (6 - (rawBot - rawTop)) / 2 : rawTop;
     const fill = b.type === "total" ? accentColor : b.val >= 0 ? greenColor : redColor;
 
     if (i < bars.length - 1) {
@@ -436,13 +467,30 @@ function renderWaterfallChart(base) {
       html += `<line x1="${cx + barW / 2}" y1="${connY}" x2="${nextCx - barW / 2}" y2="${connY}" stroke="${mutedColor}" stroke-dasharray="2,3" opacity="0.55"/>`;
     }
 
-    html += `<rect x="${cx - barW / 2}" y="${yTop}" width="${barW}" height="${h}" rx="5" fill="${fill}" opacity="0.88"/>`;
-    const lbl = b.type === "total" ? fmtEUR(b.val) : `${b.val >= 0 ? "+" : ""}${fmtEUR(b.val)}`;
-    html += `<text x="${cx}" y="${yTop - 6}" text-anchor="middle" fill="${fill}" font-size="11" font-weight="700">${lbl}</text>`;
+    html += `<rect class="wf-bar" data-idx="${i}" x="${cx - barW / 2}" y="${yTop}" width="${barW}" height="${h}" rx="5" fill="${fill}" opacity="0.9" style="cursor:pointer"/>`;
+    const lbl = b.type === "total" ? fmtAxisEUR(b.val) : `${b.val >= 0 ? "+" : ""}${fmtAxisEUR(b.val)}`;
+    html += `<text x="${cx}" y="${yTop - 7}" text-anchor="middle" fill="${fill}" font-size="11" font-weight="700">${lbl}</text>`;
     html += `<text x="${cx}" y="${H - 14}" text-anchor="middle" fill="${mutedColor}" font-size="11" font-weight="600">${b.label}</text>`;
   });
 
   svg.innerHTML = html;
+
+  const tip = document.getElementById("wfTooltip");
+  if (tip) {
+    svg.querySelectorAll(".wf-bar").forEach((rect) => {
+      rect.addEventListener("mouseenter", (e) => {
+        const b = bars[Number(e.target.dataset.idx)];
+        tip.hidden = false;
+        tip.innerHTML = `<strong>${b.label}</strong><br/><span style="color:#94a3b8">${b.detail}</span><br/><hr style="border:0;border-top:1px solid #334155;margin:5px 0"/>Exact Impact: <strong>${b.type === "total" ? fmtEUR(b.val) : (b.val >= 0 ? "+" : "") + fmtEUR(b.val)}</strong><br/>Running Balance: <strong>${fmtEUR(b.end)}</strong>`;
+      });
+      rect.addEventListener("mousemove", (e) => {
+        const box = svg.getBoundingClientRect();
+        tip.style.left = `${Math.min(box.width - 235, Math.max(10, e.clientX - box.left + 12))}px`;
+        tip.style.top = `${Math.max(10, e.clientY - box.top - 22)}px`;
+      });
+      rect.addEventListener("mouseleave", () => { tip.hidden = true; });
+    });
+  }
 }
 
 function renderPlaybook(base, downside) {
@@ -471,7 +519,7 @@ function renderPlaybook(base, downside) {
     });
   }
   if (state.fxShock < -2) {
-    const fxLoss13 = state.weeklyRev * 13 * 0.4 * Math.abs(state.fxShock / 100);
+    const fxLoss13 = Math.abs(base.reduce((acc, r) => acc + r.fxImpact, 0));
     cards.push({
       sev: "sev-high",
       title: `Lock 90-Day EUR/USD Forward Hedge`,
@@ -672,5 +720,5 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PRESETS, FIELDS, fmtEUR, runScenario, computeBreakEven, parseCsvAssumptions, buildForecastCsv };
+  module.exports = { PRESETS, FIELDS, fmtEUR, fmtAxisEUR, niceAxis, runScenario, computeBreakEven, parseCsvAssumptions, buildForecastCsv };
 }
