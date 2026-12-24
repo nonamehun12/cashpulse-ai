@@ -497,111 +497,132 @@ function renderTable(base, downside) {
     .join("");
 }
 
-// Event bindings
-FIELDS.forEach((key) => {
-  document.getElementById(key).addEventListener("input", (e) => {
-    state[key] = Number(e.target.value);
-    syncControls();
-    computeModel();
-  });
-});
+function parseCsvAssumptions(csvText, currentState) {
+  const updated = structuredClone(currentState);
+  for (const line of String(csvText).split(/\r?\n/)) {
+    const [k, v] = line.split(",").map((s) => s && s.trim());
+    if (k && FIELDS.includes(k) && !Number.isNaN(Number(v))) {
+      updated[k] = Number(v);
+    }
+  }
+  return updated;
+}
 
-document.getElementById("presetSelect").addEventListener("change", (e) => {
-  state = structuredClone(PRESETS[e.target.value]);
-  syncControls();
-  computeModel();
-});
-
-document.getElementById("resetBtn").addEventListener("click", () => {
-  state = structuredClone(PRESETS[document.getElementById("presetSelect").value]);
-  syncControls();
-  computeModel();
-});
-
-document.getElementById("applyOptimalBtn").addEventListener("click", () => {
-  state.dso = Math.max(15, state.dso - 12);
-  state.dpo = Math.min(55, state.dpo + 10);
-  state.fxShock = Math.max(0, state.fxShock);
-  state.weeklyOpex = Math.round((state.weeklyOpex * 0.94) / 500) * 500;
-  syncControls();
-  computeModel();
-});
-
-document.getElementById("eventForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const label = document.getElementById("evLabel").value.trim();
-  const week = Number(document.getElementById("evWeek").value);
-  const amount = Number(document.getElementById("evAmount").value);
-  if (!label || Number.isNaN(amount) || amount === 0) return;
-  state.events.push({ id: nextEventId++, week, label, amount });
-  document.getElementById("evLabel").value = "";
-  document.getElementById("evAmount").value = "";
-  syncControls();
-  computeModel();
-});
-
-document.querySelectorAll(".tab").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((b) => {
-      b.classList.remove("active");
-      b.setAttribute("aria-selected", "false");
-    });
-    document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    btn.setAttribute("aria-selected", "true");
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-    document.getElementById("forecastLegend").style.display = btn.dataset.tab === "forecast" ? "flex" : "none";
-  });
-});
-
-document.getElementById("themeToggleBtn").addEventListener("click", (e) => {
-  const html = document.documentElement;
-  const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
-  html.setAttribute("data-theme", next);
-  e.target.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
-  computeModel();
-});
-
-document.getElementById("printBriefBtn").addEventListener("click", () => window.print());
-
-document.getElementById("downloadCsvBtn").addEventListener("click", () => {
-  if (!lastForecast) return;
+function buildForecastCsv(forecast) {
   const header = "Week,BookedRevenue_EUR,CashInflows_EUR,COGSOut_EUR,OpEx_EUR,OneTimeEvent_EUR,NetCashFlow_EUR,BaseEndingCash_EUR,DownsideEndingCash_EUR\n";
-  const body = lastForecast.base
+  const body = forecast.base
     .map((b, i) => [
       b.week, Math.round(b.bookedRev), Math.round(b.cashIn), Math.round(b.cogsOut),
       Math.round(b.opexOut), Math.round(b.oneTime), Math.round(b.net),
-      Math.round(b.endingCash), Math.round(lastForecast.downside[i].endingCash),
+      Math.round(b.endingCash), Math.round(forecast.downside[i].endingCash),
     ].join(","))
     .join("\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([header + body], { type: "text/csv" }));
-  a.download = "cashpulse-13week-forecast.csv";
-  a.click();
-});
+  return header + body;
+}
 
-document.getElementById("downloadTemplateBtn").addEventListener("click", () => {
-  const sample = "metric,value\nstartCash,280000\nweeklyRev,52000\nrevGrowth,1.2\ngrossMargin,64\nweeklyOpex,35000\ndso,48\ndpo,24\nfxShock,-3.5\nminBuffer,110000\n";
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([sample], { type: "text/csv" }));
-  a.download = "cashpulse-assumptions-template.csv";
-  a.click();
-});
+function initApp() {
+  FIELDS.forEach((key) => {
+    document.getElementById(key).addEventListener("input", (e) => {
+      state[key] = Number(e.target.value);
+      syncControls();
+      computeModel();
+    });
+  });
 
-document.getElementById("csvInput").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    for (const line of String(reader.result).split(/\r?\n/)) {
-      const [k, v] = line.split(",").map((s) => s && s.trim());
-      if (k && FIELDS.includes(k) && !Number.isNaN(Number(v))) state[k] = Number(v);
-    }
+  document.getElementById("presetSelect").addEventListener("change", (e) => {
+    state = structuredClone(PRESETS[e.target.value]);
     syncControls();
     computeModel();
-  };
-  reader.readAsText(file);
-});
+  });
 
-syncControls();
-computeModel();
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    state = structuredClone(PRESETS[document.getElementById("presetSelect").value]);
+    syncControls();
+    computeModel();
+  });
+
+  document.getElementById("applyOptimalBtn").addEventListener("click", () => {
+    state.dso = Math.max(15, state.dso - 12);
+    state.dpo = Math.min(55, state.dpo + 10);
+    state.fxShock = Math.max(0, state.fxShock);
+    state.weeklyOpex = Math.round((state.weeklyOpex * 0.94) / 500) * 500;
+    syncControls();
+    computeModel();
+  });
+
+  document.getElementById("eventForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const label = document.getElementById("evLabel").value.trim();
+    const week = Number(document.getElementById("evWeek").value);
+    const amount = Number(document.getElementById("evAmount").value);
+    if (!label || Number.isNaN(amount) || amount === 0) return;
+    state.events.push({ id: nextEventId++, week, label, amount });
+    document.getElementById("evLabel").value = "";
+    document.getElementById("evAmount").value = "";
+    syncControls();
+    computeModel();
+  });
+
+  document.querySelectorAll(".tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-selected", "false");
+      });
+      document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      btn.setAttribute("aria-selected", "true");
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      document.getElementById("forecastLegend").style.display = btn.dataset.tab === "forecast" ? "flex" : "none";
+    });
+  });
+
+  document.getElementById("themeToggleBtn").addEventListener("click", (e) => {
+    const html = document.documentElement;
+    const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    html.setAttribute("data-theme", next);
+    e.target.textContent = next === "dark" ? "Light Mode" : "Dark Mode";
+    computeModel();
+  });
+
+  document.getElementById("printBriefBtn").addEventListener("click", () => window.print());
+
+  document.getElementById("downloadCsvBtn").addEventListener("click", () => {
+    if (!lastForecast) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([buildForecastCsv(lastForecast)], { type: "text/csv" }));
+    a.download = "cashpulse-13week-forecast.csv";
+    a.click();
+  });
+
+  document.getElementById("downloadTemplateBtn").addEventListener("click", () => {
+    const sample = "metric,value\nstartCash,280000\nweeklyRev,52000\nrevGrowth,1.2\ngrossMargin,64\nweeklyOpex,35000\ndso,48\ndpo,24\nfxShock,-3.5\nminBuffer,110000\n";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([sample], { type: "text/csv" }));
+    a.download = "cashpulse-assumptions-template.csv";
+    a.click();
+  });
+
+  document.getElementById("csvInput").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      state = parseCsvAssumptions(reader.result, state);
+      syncControls();
+      computeModel();
+    };
+    reader.readAsText(file);
+  });
+
+  syncControls();
+  computeModel();
+}
+
+if (typeof document !== "undefined") {
+  initApp();
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { PRESETS, FIELDS, fmtEUR, runScenario, parseCsvAssumptions, buildForecastCsv };
+}
