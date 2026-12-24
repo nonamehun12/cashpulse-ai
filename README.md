@@ -1,22 +1,21 @@
-# CashPulse AI — 13-Week Enterprise Cash-Flow & Working Capital Copilot
+# CashPulse — 13-Week Enterprise Cash-Flow & Working Capital Workbench
 
-**Built for Dev Winter of Creativity 2026 (Enterprise & Productivity Track)**  
-Live Demo: https://nonamehun12.github.io/cashpulse-ai/
+**Built for Dev Winter of Creativity 2026 (FinTech & Economics / Business & Management Track)**  
+- **Live Demo:** https://nonamehun12.github.io/cashpulse-ai/
+- **Automated Tests:** `node tests/test.js` (**14 / 14 passing**)
 
-## Problem
-Over 80% of small and mid-sized enterprises (SMEs) fail not because they are unprofitable on paper, but because of **timing mismatches in working capital** — slow customer collections (high DSO), rigid supplier terms (low DPO), and unhedged FX shocks on cross-border invoices. Static spreadsheets break as soon as CFOs try to stress-test multiple downside scenarios.
+## Overview
+Over 80% of SMEs fail not from lack of accounting profit, but from **working-capital timing mismatches** (high DSO, short DPO, unhedged FX exposure, and lumpy one-time tax/CapEx outflows). **CashPulse** is a zero-setup, browser-native 13-week direct cash-flow workbench built for founders, CFOs, and finance analysts.
 
-## Solution
-**CashPulse AI** is a zero-setup, browser-native **13-Week Direct Cash-Flow Forecasting & Liquidity Stress-Testing Copilot** built for founders, FP&A analysts, and SME finance teams.
+## Key Features
+- **Direct-Method 13-Week Engine:** Lags cash collections by DSO and COGS outflows by DPO, models EUR/USD FX shock on cross-border inflows, and guarantees strict scenario monotonicity (**Upside ≥ Base ≥ Downside** across all 13 weeks).
+- **Interactive Cash-Flow Bridge (Waterfall):** Decomposes exact sources & uses from Week 0 Open to Week 13 Close with hover breakdowns and exact-euro reconciliation.
+- **One-Time Cash Event Injector:** Add/remove lumpy inflows & outflows (VAT, annual prepayments, CapEx) directly into the curve, waterfall, and ledger.
+- **Treasury Action Playbook & Break-Even Strip:** Quantifies exact EUR liquidity unlocks (AR acceleration, AP extension, FX forward hedge, OpEx guardrails) alongside Cash Break-Even Weekly Revenue and Minimum Cash-Neutral Gross Margin.
+- **Enterprise Exports & UX:** 3 industry presets (B2B SaaS, Cross-Border E-Commerce, European Manufacturing), Light/Dark mode toggle, CSV Assumption Import/Export, and Print-to-PDF CFO Board Brief.
 
-### Key Features
-- **13-Week Direct Cash-Flow Engine:** Models actual cash inflows and COGS outflows lagged by **DSO (Days Sales Outstanding)** and **DPO (Days Payable Outstanding)** alongside **EUR/USD FX shock sensitivity**.
-- **3-Scenario Stress Testing:** Simultaneously plots **Base**, **Upside (+12% revenue, -5d DSO)**, and **Downside (-18% revenue, +10d DSO)** curves against a configurable **Minimum Liquidity Safety Buffer**.
-- **AI CFO Action Playbook:** Automatically diagnoses liquidity bottlenecks and quantifies exact EUR working-capital unlocks (AR acceleration, AP term extension, FX forward hedging, OpEx guardrails, and idle-cash T-bill sweeps) with a one-click **Simulate Optimal Playbook** mode.
-- **Enterprise Workflow Ready:** Includes 3 industry presets (B2B SaaS, Cross-Border E-Commerce, European Manufacturing), **CSV Assumption Import**, **13-Week Forecast CSV Export**, and **Print-to-PDF CFO Board Brief**.
-
-## Run Locally
-No build step or API keys required — open `index.html` in any modern browser or serve via:
+## Run Locally & Test
 ```bash
+node tests/test.js
 python3 -m http.server 8080
 ```
