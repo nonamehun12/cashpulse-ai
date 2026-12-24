@@ -136,6 +136,27 @@ function runScenario(params, revMult = 1.0, extraDso = 0) {
   return rows;
 }
 
+function computeBreakEven(params) {
+  const fxFactor = 1 + 0.4 * (params.fxShock / 100);
+  const cogsRatio = 1 - params.grossMargin / 100;
+  const contribMargin = fxFactor - cogsRatio;
+  const breakEvenRev = contribMargin > 0.01 ? params.weeklyOpex / contribMargin : Infinity;
+  const safetyMarginPct = Number.isFinite(breakEvenRev)
+    ? ((params.weeklyRev - breakEvenRev) / Math.max(1, params.weeklyRev)) * 100
+    : -100;
+  const minMarginPct = Math.min(99, Math.max(0, (1 - (fxFactor - params.weeklyOpex / Math.max(1, params.weeklyRev))) * 100));
+  return { breakEvenRev, safetyMarginPct, minMarginPct };
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => { t.hidden = true; }, 2800);
+}
+
 function computeModel() {
   const base = runScenario(state, 1.0, 0);
   const upside = runScenario(state, 1.12, -5);
@@ -146,7 +167,28 @@ function computeModel() {
   renderForecastChart(base, upside, downside);
   renderWaterfallChart(base);
   renderPlaybook(base, downside);
+  renderBreakEven();
   renderTable(base, downside);
+}
+
+function renderBreakEven() {
+  const be = computeBreakEven(state);
+  const el = document.getElementById("breakevenBar");
+  if (!el) return;
+  el.innerHTML = `
+    <div class="be-item">
+      <span class="be-label">Cash Break-Even Weekly Rev</span>
+      <strong class="be-val">${Number.isFinite(be.breakEvenRev) ? fmtEUR(be.breakEvenRev) : "N/A"}</strong>
+    </div>
+    <div class="be-item">
+      <span class="be-label">Min Cash-Neutral Gross Margin</span>
+      <strong class="be-val">${be.minMarginPct.toFixed(1)}%</strong>
+    </div>
+    <div class="be-item">
+      <span class="be-label">Margin of Safety vs. Break-Even</span>
+      <strong class="be-val ${be.safetyMarginPct >= 0 ? "pos" : "neg"}">${be.safetyMarginPct >= 0 ? "+" : ""}${be.safetyMarginPct.toFixed(1)}%</strong>
+    </div>
+  `;
 }
 
 function renderKPIs(base, downside) {
@@ -593,6 +635,7 @@ function initApp() {
     a.href = URL.createObjectURL(new Blob([buildForecastCsv(lastForecast)], { type: "text/csv" }));
     a.download = "cashpulse-13week-forecast.csv";
     a.click();
+    showToast("Exported cashpulse-13week-forecast.csv (13 weeks)");
   });
 
   document.getElementById("downloadTemplateBtn").addEventListener("click", () => {
@@ -601,6 +644,7 @@ function initApp() {
     a.href = URL.createObjectURL(new Blob([sample], { type: "text/csv" }));
     a.download = "cashpulse-assumptions-template.csv";
     a.click();
+    showToast("Downloaded sample CSV template — edit & re-import anytime");
   });
 
   document.getElementById("csvInput").addEventListener("change", (e) => {
@@ -608,11 +652,15 @@ function initApp() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      const before = JSON.stringify(state);
       state = parseCsvAssumptions(reader.result, state);
       syncControls();
       computeModel();
+      const changed = JSON.stringify(state) !== before;
+      showToast(changed ? `Imported assumptions from ${file.name}` : `Loaded ${file.name} (no recognized metric changes)`);
     };
     reader.readAsText(file);
+    e.target.value = "";
   });
 
   syncControls();
@@ -624,5 +672,5 @@ if (typeof document !== "undefined") {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { PRESETS, FIELDS, fmtEUR, runScenario, parseCsvAssumptions, buildForecastCsv };
+  module.exports = { PRESETS, FIELDS, fmtEUR, runScenario, computeBreakEven, parseCsvAssumptions, buildForecastCsv };
 }

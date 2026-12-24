@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { PRESETS, FIELDS, fmtEUR, runScenario, parseCsvAssumptions, buildForecastCsv } = require("../app.js");
+const { PRESETS, FIELDS, fmtEUR, runScenario, computeBreakEven, parseCsvAssumptions, buildForecastCsv } = require("../app.js");
 
 let passed = 0;
 function test(name, fn) {
@@ -87,6 +87,23 @@ test("dark mode CSS selector and cache-busted asset links exist", () => {
   assert.ok(html.includes("styles.css?v="));
   assert.ok(html.includes("app.js?v="));
   assert.ok(css.includes('[data-theme="dark"]'));
+});
+
+test("computeBreakEven calculates positive break-even revenue and valid safety margin", () => {
+  const be = computeBreakEven(PRESETS.saas);
+  assert.ok(Number.isFinite(be.breakEvenRev) && be.breakEvenRev > 0);
+  assert.ok(be.minMarginPct >= 0 && be.minMarginPct <= 99);
+  const higherOpex = computeBreakEven({ ...PRESETS.saas, weeklyOpex: PRESETS.saas.weeklyOpex + 10000 });
+  assert.ok(higherOpex.breakEvenRev > be.breakEvenRev);
+});
+
+test("CSV sample template round-trips cleanly through parseCsvAssumptions", () => {
+  const sample = "metric,value\nstartCash,280000\nweeklyRev,52000\nrevGrowth,1.2\ngrossMargin,64\nweeklyOpex,35000\ndso,48\ndpo,24\nfxShock,-3.5\nminBuffer,110000\n";
+  const parsed = parseCsvAssumptions(sample, PRESETS.saas);
+  assert.equal(parsed.startCash, 280000);
+  assert.equal(parsed.weeklyRev, 52000);
+  assert.equal(parsed.fxShock, -3.5);
+  assert.equal(parsed.minBuffer, 110000);
 });
 
 console.log(`\nAll ${passed} CashPulse tests passed!`);

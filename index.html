@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CashPulse — 13-Week Treasury &amp; Working Capital Workbench</title>
   <meta name="description" content="Direct-method 13-week SME cash-flow forecasting, working-capital waterfall, custom cash-event injection, and liquidity stress-testing workbench." />
-  <link rel="icon" type="image/svg+xml" href="logo.svg?v=3" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg?v=4" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="logo.svg?v=3" alt="CashPulse logo" class="brand-logo" width="38" height="38" />
+      <img src="logo.svg?v=4" alt="CashPulse logo" class="brand-logo" width="38" height="38" />
       <div>
         <div class="brand-row">
           <h1>CashPulse</h1>
@@ -218,6 +218,7 @@
             <button id="applyOptimalBtn" class="btn btn-accent">Apply Recommended Levers</button>
           </div>
           <div id="playbookList" class="playbook-list"></div>
+          <div id="breakevenBar" class="breakeven-bar"></div>
         </section>
       </div>
     </section>
@@ -257,6 +258,7 @@
     <span><strong>CashPulse</strong> · Direct-Method 13-Week Treasury Workbench · Built for Dev Winter of Creativity 2026 (FinTech &amp; Business Track)</span>
   </footer>
 
-  <script src="app.js?v=3"></script>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
