@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CashPulse — 13-Week Treasury &amp; Working Capital Workbench</title>
   <meta name="description" content="Direct-method 13-week SME cash-flow forecasting, working-capital waterfall, custom cash-event injection, and liquidity stress-testing workbench." />
-  <link rel="icon" type="image/svg+xml" href="logo.svg?v=5" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg?v=6" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="logo.svg?v=5" alt="CashPulse logo" class="brand-logo" width="38" height="38" />
+      <img src="logo.svg?v=6" alt="CashPulse logo" class="brand-logo" width="38" height="38" />
       <div>
         <div class="brand-row">
           <h1>CashPulse</h1>
@@ -183,7 +183,7 @@
           <div class="tabs-bar">
             <div class="tabs" role="tablist">
               <button class="tab active" data-tab="forecast" role="tab" aria-selected="true">13-Week Liquidity Curve</button>
-              <button class="tab" data-tab="waterfall" role="tab" aria-selected="false">Cash-Flow Bridge (Waterfall)</button>
+              <button class="tab" data-tab="waterfall" role="tab" aria-selected="false">Weekly Inflows vs. Outflows</button>
             </div>
             <div class="legend" id="forecastLegend">
               <span class="leg-item"><i class="dot dot-up"></i>Upside</span>
@@ -201,9 +201,9 @@
           </div>
 
           <div id="tab-waterfall" class="tab-pane">
-            <p class="panel-sub" style="margin-bottom:10px">13-Week Base Cash Bridge: decomposes exact sources &amp; uses of cash from Opening Balance (W0) to Closing Balance (W13)</p>
+            <p class="panel-sub" style="margin-bottom:10px">Weekly Cash Receipts (Green) vs. Total Disbursements (Red) across W1–W13 — hover any week for exact inflows, outflows, and net burn</p>
             <div class="chart-wrap">
-              <svg id="waterfallChart" viewBox="0 0 840 310" role="img" aria-label="13-week cash flow bridge waterfall chart"></svg>
+              <svg id="waterfallChart" viewBox="0 0 840 310" role="img" aria-label="Weekly cash inflows versus outflows bar chart"></svg>
               <div id="wfTooltip" class="tooltip" hidden></div>
             </div>
           </div>
@@ -260,6 +260,6 @@
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

@@ -398,50 +398,28 @@ function renderForecastChart(base, upside, downside) {
 function renderWaterfallChart(base) {
   const svg = document.getElementById("waterfallChart");
   const W = 840, H = 310;
-  const padL = 70, padR = 24, padT = 28, padB = 42;
+  const padL = 70, padR = 24, padT = 26, padB = 42;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
 
-  const totIn = base.reduce((a, r) => a + r.cashInUnhedged, 0);
-  const totFx = base.reduce((a, r) => a + r.fxImpact, 0);
-  const totCogs = -base.reduce((a, r) => a + r.cogsOut, 0);
-  const totOpex = -base.reduce((a, r) => a + r.opexOut, 0);
-  const totEv = base.reduce((a, r) => a + r.oneTime, 0);
-  const endCash = base[12].endingCash;
-
-  const steps = [
-    { label: "W0 Open", detail: "Opening cash balance at Week 0", val: state.startCash, type: "total" },
-    { label: "AR Inflows", detail: "13-week unhedged customer receipts (DSO-lagged)", val: totIn, type: "delta" },
-    { label: "FX Impact", detail: `EUR/USD shock (${state.fxShock.toFixed(1)}%) on 40% USD inflows`, val: totFx, type: "delta" },
-    { label: "COGS (AP)", detail: "13-week supplier disbursements (DPO-lagged)", val: totCogs, type: "delta" },
-    { label: "Fixed OpEx", detail: "13 weeks of payroll, rent, and fixed operating costs", val: totOpex, type: "delta" },
-    { label: "One-Time", detail: "Net sum of scheduled one-time cash events", val: totEv, type: "delta" },
-    { label: "W13 Close", detail: "Projected closing cash balance at Week 13", val: endCash, type: "total" },
-  ];
-
-  let running = 0;
-  const bars = steps.map((s) => {
-    if (s.type === "total") {
-      running = s.val;
-      return { ...s, start: 0, end: s.val };
-    }
-    const start = running;
-    running += s.val;
-    return { ...s, start, end: running };
+  const items = base.map((r) => {
+    const totalIn = r.cashIn + Math.max(0, r.oneTime);
+    const totalOut = r.cogsOut + r.opexOut + Math.max(0, -r.oneTime);
+    return { week: r.week, totalIn, totalOut, net: r.net, oneTime: r.oneTime, endingCash: r.endingCash };
   });
 
-  const vals = bars.flatMap((b) => [b.start, b.end, 0]);
-  const axis = niceAxis(Math.min(...vals), Math.max(...vals) * 1.06, 4);
-  const minV = axis.min;
+  const maxVal = Math.max(...items.flatMap((x) => [x.totalIn, x.totalOut])) * 1.1;
+  const axis = niceAxis(0, maxVal, 4);
+  const minV = 0;
   const maxV = axis.max;
   const range = Math.max(1, maxV - minV);
   const yOf = (v) => padT + plotH - ((v - minV) / range) * plotH;
 
   const gridStroke = cssVar("--grid-line") || "#e2e8f0";
   const mutedColor = cssVar("--muted") || "#64748b";
-  const accentColor = cssVar("--accent") || "#0284c7";
   const greenColor = cssVar("--green") || "#059669";
   const redColor = cssVar("--red") || "#dc2626";
+  const accentColor = cssVar("--accent") || "#0284c7";
 
   let html = "";
   for (const v of axis.values) {
@@ -450,28 +428,37 @@ function renderWaterfallChart(base) {
     html += `<text x="${padL - 9}" y="${y + 4}" text-anchor="end" fill="${mutedColor}" font-size="11">${fmtAxisEUR(v)}</text>`;
   }
 
-  const slotW = plotW / bars.length;
-  const barW = Math.min(72, slotW * 0.56);
+  // Inline compact legend at top right
+  html += `<g transform="translate(${W - padR - 235}, 12)">
+    <rect x="0" y="-8" width="10" height="10" rx="2" fill="${greenColor}" opacity="0.88"/>
+    <text x="15" y="1" fill="${mutedColor}" font-size="11" font-weight="600">Cash Inflows</text>
+    <rect x="108" y="-8" width="10" height="10" rx="2" fill="${redColor}" opacity="0.85"/>
+    <text x="123" y="1" fill="${mutedColor}" font-size="11" font-weight="600">Cash Outflows</text>
+  </g>`;
 
-  bars.forEach((b, i) => {
+  const slotW = plotW / 13;
+  const barW = Math.min(18, slotW * 0.34);
+
+  items.forEach((it, i) => {
     const cx = padL + slotW * i + slotW / 2;
-    const rawTop = yOf(Math.max(b.start, b.end));
-    const rawBot = yOf(Math.min(b.start, b.end));
-    const h = Math.max(6, rawBot - rawTop);
-    const yTop = rawBot - rawTop < 6 ? rawTop - (6 - (rawBot - rawTop)) / 2 : rawTop;
-    const fill = b.type === "total" ? accentColor : b.val >= 0 ? greenColor : redColor;
+    const inY = yOf(it.totalIn);
+    const inH = Math.max(2, yOf(0) - inY);
+    const outY = yOf(it.totalOut);
+    const outH = Math.max(2, yOf(0) - outY);
 
-    if (i < bars.length - 1) {
-      const nextCx = padL + slotW * (i + 1) + slotW / 2;
-      const connY = yOf(b.end);
-      html += `<line x1="${cx + barW / 2}" y1="${connY}" x2="${nextCx - barW / 2}" y2="${connY}" stroke="${mutedColor}" stroke-dasharray="2,3" opacity="0.55"/>`;
-    }
-
-    html += `<rect class="wf-bar" data-idx="${i}" x="${cx - barW / 2}" y="${yTop}" width="${barW}" height="${h}" rx="5" fill="${fill}" opacity="0.9" style="cursor:pointer"/>`;
-    const lbl = b.type === "total" ? fmtAxisEUR(b.val) : `${b.val >= 0 ? "+" : ""}${fmtAxisEUR(b.val)}`;
-    html += `<text x="${cx}" y="${yTop - 7}" text-anchor="middle" fill="${fill}" font-size="11" font-weight="700">${lbl}</text>`;
-    html += `<text x="${cx}" y="${H - 14}" text-anchor="middle" fill="${mutedColor}" font-size="11" font-weight="600">${b.label}</text>`;
+    html += `<rect x="${cx - barW - 2}" y="${inY}" width="${barW}" height="${inH}" rx="3" fill="${greenColor}" opacity="0.88"/>`;
+    html += `<rect x="${cx + 2}" y="${outY}" width="${barW}" height="${outH}" rx="3" fill="${redColor}" opacity="0.85"/>`;
+    html += `<text x="${cx}" y="${H - 14}" text-anchor="middle" fill="${mutedColor}" font-size="11" font-weight="600">W${it.week}</text>`;
+    html += `<rect class="wf-bar" data-idx="${i}" x="${cx - slotW / 2}" y="${padT}" width="${slotW}" height="${plotH}" fill="transparent" style="cursor:crosshair"/>`;
   });
+
+  // Subtle highlight indicator on weeks with positive/negative net flow
+  const netPts = items.map((it, i) => {
+    const cx = padL + slotW * i + slotW / 2;
+    const midY = yOf((it.totalIn + it.totalOut) / 2);
+    return `<circle cx="${cx}" cy="${midY}" r="3" fill="${it.net >= 0 ? accentColor : redColor}" opacity="0"/>`;
+  }).join("");
+  html += netPts;
 
   svg.innerHTML = html;
 
@@ -479,9 +466,17 @@ function renderWaterfallChart(base) {
   if (tip) {
     svg.querySelectorAll(".wf-bar").forEach((rect) => {
       rect.addEventListener("mouseenter", (e) => {
-        const b = bars[Number(e.target.dataset.idx)];
+        const it = items[Number(e.target.dataset.idx)];
         tip.hidden = false;
-        tip.innerHTML = `<strong>${b.label}</strong><br/><span style="color:#94a3b8">${b.detail}</span><br/><hr style="border:0;border-top:1px solid #334155;margin:5px 0"/>Exact Impact: <strong>${b.type === "total" ? fmtEUR(b.val) : (b.val >= 0 ? "+" : "") + fmtEUR(b.val)}</strong><br/>Running Balance: <strong>${fmtEUR(b.end)}</strong>`;
+        tip.innerHTML = `
+          <strong>Week ${it.week} Cash Flow</strong><br/>
+          <span style="color:#34d399">Total Inflows:</span> +${fmtEUR(it.totalIn)}<br/>
+          <span style="color:#f87171">Total Outflows:</span> -${fmtEUR(it.totalOut)}<br/>
+          ${it.oneTime !== 0 ? `One-Time Event: <strong>${it.oneTime > 0 ? "+" : ""}${fmtEUR(it.oneTime)}</strong><br/>` : ""}
+          <hr style="border:0;border-top:1px solid #334155;margin:5px 0"/>
+          Net Weekly Flow: <strong style="color:${it.net >= 0 ? "#34d399" : "#f87171"}">${it.net >= 0 ? "+" : ""}${fmtEUR(it.net)}</strong><br/>
+          Closing Cash: <strong>${fmtEUR(it.endingCash)}</strong>
+        `;
       });
       rect.addEventListener("mousemove", (e) => {
         const box = svg.getBoundingClientRect();
